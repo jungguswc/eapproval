@@ -100,9 +100,9 @@ function setup() {
   Logger.log('기록 시트: ' + ss.getUrl());
 }
 
-/** 설정 확인용: 실행하면 사무국장(본인)에게 시험 알림을 보냅니다. */
+/** 설정 확인용: 실행하면 결재선 첫 번째 분(사무국장)에게 시험 알림을 보냅니다. */
 function testPush() {
-  const me = Session.getEffectiveUser().getEmail().toLowerCase();
+  const me = getMembers_()[0].email;
   const n = notify_(me, '시험 알림', '전자결재 알림이 정상적으로 도착했어요.', '');
   Logger.log(n + '개 기기로 보냈습니다. (0이면 앱에서 [알림 켜기]를 먼저 눌러 주세요)');
 }
