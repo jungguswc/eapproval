@@ -1,0 +1,17 @@
+{
+  "name": "대구중구지역사회보장협의체 전자결재시스템",
+  "short_name": "협의체 전자결재",
+  "description": "사무국장 · 실무위원장 · 공동위원장 문서 결재",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f4f6fb",
+  "theme_color": "#1f4e9c",
+  "lang": "ko",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
