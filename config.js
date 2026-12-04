@@ -15,5 +15,5 @@ self.APP_CONFIG = {
     appId: '1:330773048470:web:8b9d8e42afe67dda99e6b7',
   },
   // Firebase 콘솔 > 프로젝트 설정 > 클라우드 메시징 > 웹 푸시 인증서 > 키 쌍
-  VAPID_KEY: '',
+  VAPID_KEY: 'BHBU0wtLxjWzSXKaBYmlDhk2YHODLeQSzRedyM1I-NWwdf39OBcI6aaZQS7sY0Z5rfxVnzjP0v0T6146toF8hLQ',
 };
