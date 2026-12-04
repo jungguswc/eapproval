@@ -18,11 +18,11 @@ const CONFIG = {
   ],
 
   // Firebase 콘솔 > 프로젝트 설정 > 일반 > 웹 앱의 apiKey, projectId
-  FIREBASE_API_KEY: '',
-  FIREBASE_PROJECT_ID: '',
+  FIREBASE_API_KEY: 'AIzaSyC6KOHH-oekzvaYN9UxZO2LTNgWLbzcfd0',
+  FIREBASE_PROJECT_ID: 'junggu-eapproval',
 
   // 앱 주소 (알림을 누르면 열리는 주소)
-  APP_URL: '',
+  APP_URL: 'https://jungguswc.github.io/eapproval/',
 
   // Firebase 콘솔 > 프로젝트 설정 > 서비스 계정 > [새 비공개 키 생성] 으로 받은
   // JSON 파일 내용을 백틱(`) 사이에 통째로 붙여 넣습니다.
