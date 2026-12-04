@@ -7,12 +7,12 @@ self.APP_CONFIG = {
   API_URL: '',
   // Firebase 콘솔 > 프로젝트 설정 > 일반 > 내 앱 > SDK 설정 및 구성
   FIREBASE: {
-    apiKey: '',
-    authDomain: '',
-    projectId: '',
-    storageBucket: '',
-    messagingSenderId: '',
-    appId: '',
+    apiKey: 'AIzaSyC6KOHH-oekzvaYN9UxZO2LTNgWLbzcfd0',
+    authDomain: 'junggu-eapproval.firebaseapp.com',
+    projectId: 'junggu-eapproval',
+    storageBucket: 'junggu-eapproval.firebasestorage.app',
+    messagingSenderId: '330773048470',
+    appId: '1:330773048470:web:8b9d8e42afe67dda99e6b7',
   },
   // Firebase 콘솔 > 프로젝트 설정 > 클라우드 메시징 > 웹 푸시 인증서 > 키 쌍
   VAPID_KEY: '',
