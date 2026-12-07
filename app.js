@@ -18,6 +18,7 @@ const ICON = {
   clip: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.4 11.1l-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5"/></svg>',
   inbox: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5.1L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.8 4H7.2a2 2 0 0 0-1.7 1.1z"/></svg>',
   stamp: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6v5a3 3 0 0 0 1 2l1 1v2H7v-2l1-1a3 3 0 0 0 1-2z"/><path d="M5 17h14v3H5z"/></svg>',
+  cal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>',
   logout: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg>',
   install: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>',
   google: '<svg viewBox="0 0 48 48"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>',
@@ -123,7 +124,7 @@ async function afterLogin() {
     document.getElementById('out').onclick = () => DEMO ? (localStorage.removeItem('demo_user'), renderLogin()) : state.fb.authMod.signOut(state.fb.auth);
     return;
   }
-  if (!location.hash) location.hash = '#/list/todo';
+  if (!location.hash) location.hash = '#/home';
   renderRoute();
   setupForegroundPush();
   refreshTokenSilently();
@@ -153,8 +154,10 @@ function renderRoute() {
   const h = location.hash.replace(/^#\/?/, '').split('/');
   if (h[0] === 'doc' && h[1]) return renderDoc(decodeURIComponent(h[1]));
   if (h[0] === 'stamp') return renderStamp();
+  if (h[0] === 'event') return renderEvent(h[1] ? decodeURIComponent(h[1]) : null, h[2] || '');
+  if (h[0] === 'home' || h[0] === '') { state.box = 'home'; return renderHome(); }
   if (h[0] === 'new') return renderCompose(h[1] ? decodeURIComponent(h[1]) : null);
-  state.box = ['todo', 'mine', 'done', 'all'].includes(h[1]) ? h[1] : 'todo';
+  state.box = ['todo', 'mine', 'done', 'all', 'rej', 'fin'].includes(h[1]) ? h[1] : 'todo';
   renderList();
 }
 
@@ -162,7 +165,7 @@ function header(withTabs) {
   const pushOn = localStorage.getItem('fcm_token') && 'Notification' in window && Notification.permission === 'granted';
   const pushBtn = DEMO ? '' : `<button class="icon-btn ${pushOn ? '' : 'attn'}" id="pushBtn" title="알림">${pushOn ? ICON.bellOn : ICON.bell + '<span>알림 켜기</span>'}</button>`;
   const tabs = withTabs ? `<nav class="tabs">
-      ${[['todo', '결재할 문서'], ['mine', '내가 올린 문서'], ['done', '결재한 문서'], ['all', '전체']].map(([k, l]) =>
+      ${[['home', '홈'], ['todo', '결재할 문서'], ['mine', '내가 올린 문서'], ['done', '결재한 문서'], ['all', '전체']].map(([k, l]) =>
         `<button class="tab ${state.box === k ? 'on' : ''}" data-box="${k}">${l}${k === 'todo' && state.todoCount ? `<span class="badge">${state.todoCount}</span>` : ''}</button>`).join('')}
     </nav>` : '';
   return `<header class="top"><div class="top-row">
@@ -174,7 +177,7 @@ function header(withTabs) {
 }
 
 function bindHeader() {
-  document.querySelectorAll('.tab').forEach(b => b.onclick = () => { location.hash = '#/list/' + b.dataset.box; });
+  document.querySelectorAll('.tab').forEach(b => b.onclick = () => { location.hash = b.dataset.box === 'home' ? '#/home' : '#/list/' + b.dataset.box; });
   const pb = document.getElementById('pushBtn'); if (pb) pb.onclick = enablePush;
   document.getElementById('outBtn').onclick = signOut;
   document.getElementById('stampBtn').onclick = () => { location.hash = '#/stamp'; };
@@ -216,7 +219,7 @@ async function loadList() {
     if (navigator.setAppBadge) { try { r.todoCount ? navigator.setAppBadge(r.todoCount) : navigator.clearAppBadge(); } catch (e) { } }
     if (!document.body.contains(el)) return;
     if (!r.docs.length) {
-      const msg = { todo: '지금 결재할 문서가 없어요.', mine: '올린 문서가 없어요.', done: '결재한 문서가 없어요.', all: '문서가 없어요.' }[state.box];
+      const msg = { todo: '지금 결재할 문서가 없어요.', mine: '올린 문서가 없어요.', done: '결재한 문서가 없어요.', all: '문서가 없어요.', rej: '반려된 문서가 없어요.', fin: '완료된 문서가 없어요.' }[state.box];
       el.innerHTML = `<div class="empty">${ICON.inbox}<p>${state.q && state.box !== 'todo' ? '찾는 문서가 없어요.' : msg}</p></div>`;
       return;
     }
@@ -304,7 +307,7 @@ async function renderDoc(id) {
   const re = document.getElementById('reBtn'); if (re) re.onclick = () => { location.hash = '#/new/' + encodeURIComponent(d.id); };
 }
 
-function goBack() { if (history.length > 1) history.back(); else location.hash = '#/list/todo'; }
+function goBack() { if (history.length > 1) history.back(); else location.hash = '#/home'; }
 
 /* ───────────── 기안하기 ───────────── */
 async function renderCompose(fromId) {
@@ -323,6 +326,12 @@ async function renderCompose(fromId) {
         ${from && from.files.length ? `<p class="sub">이전 문서의 첨부파일은 드라이브에 그대로 남아 있어요. 필요하면 다시 골라 주세요.</p>` : ''}
       </div>
       <div class="field"><label class="check"><input type="checkbox" id="urgent" ${from && from.urgent ? 'checked' : ''}> 긴급 문서로 표시</label></div>
+      <div class="field"><label class="check"><input type="checkbox" id="withEv"> 회의·행사 일정도 함께 등록</label>
+        <div id="evBox" class="ev-inline" hidden>
+          <div class="row2"><input type="date" id="evDate"><input type="time" id="evTime"></div>
+          <input type="text" id="evPlace" placeholder="장소 (예: 중구청 3층 대회의실)">
+          <p class="sub" style="margin:4px 0 0">등록하면 세 분 모두 홈 화면에서 보고, 전날 저녁 6시와 당일 아침 7시에 알림을 받아요.</p>
+        </div></div>
       <div class="field" style="margin-bottom:0"><label>결재선</label>
         <div class="line-preview">${line.map((m, i) => `${i ? '<span class="arrow">→</span>' : ''}<span class="p">${esc(m.title)} ${esc(m.name)}</span>`).join('')}</div></div>
     </div>
@@ -343,6 +352,7 @@ async function renderCompose(fromId) {
     if (total > MAX_UPLOAD) { toast('첨부 합계가 20MB를 넘어요. 일부를 빼 주세요.', 4000); }
     draw();
   };
+  document.getElementById('withEv').onchange = e => { document.getElementById('evBox').hidden = !e.target.checked; };
   document.getElementById('sendBtn').onclick = async () => {
     const title = document.getElementById('title').value.trim();
     const content = document.getElementById('content').value.trim();
@@ -352,7 +362,9 @@ async function renderCompose(fromId) {
     busy(true, picked.length ? '파일 올리는 중…' : '결재 올리는 중…');
     try {
       const files = await Promise.all(picked.map(readFile));
-      const r = await api('create', { title, content, files, urgent: document.getElementById('urgent').checked, originId: from ? from.id : '' });
+      const ev = document.getElementById('withEv').checked ? { date: document.getElementById('evDate').value, time: document.getElementById('evTime').value, place: document.getElementById('evPlace').value.trim() } : null;
+      if (ev && !ev.date) { busy(false); toast('일정 날짜를 골라 주세요.'); return; }
+      const r = await api('create', { title, content, files, urgent: document.getElementById('urgent').checked, originId: from ? from.id : '', event: ev });
       toast(`${r.id} 문서를 올렸어요.`);
       location.hash = '#/doc/' + encodeURIComponent(r.id);
     } catch (e) { toast(e.message, 4000); }
@@ -367,6 +379,104 @@ function readFile(f) {
     r.onerror = () => no(new Error(f.name + ' 파일을 읽지 못했어요.'));
     r.readAsDataURL(f);
   });
+}
+
+/* ───────────── 홈 ───────────── */
+const WD = ['일', '월', '화', '수', '목', '금', '토'];
+const dayLabel = ymd => { const [y, m, d] = ymd.split('-').map(Number); const w = new Date(y, m - 1, d).getDay(); return `${m}월 ${d}일 (${WD[w]})`; };
+const addDays = (ymd, n) => { const [y, m, d] = ymd.split('-').map(Number); const t = new Date(y, m - 1, d + n); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`; };
+
+async function renderHome() {
+  $app.innerHTML = header(true) + `<main class="wrap wide"><div id="home"><div class="loading"><div class="spinner"></div>불러오는 중…</div></div></main>
+    <button class="fab" id="newBtn">${ICON.plus} 새 기안</button>`;
+  bindHeader();
+  document.getElementById('newBtn').onclick = () => { location.hash = '#/new'; };
+  let r;
+  try { r = await api('home'); } catch (e) {
+    if (/알 수 없는 요청/.test(e.message)) { toast('서버가 아직 예전 버전이라 결재함으로 열었어요.', 4000); location.replace('#/list/todo'); return; }
+    document.getElementById('home').innerHTML = `<div class="empty"><p>${esc(e.message)}</p></div>`; return;
+  }
+  state.todoCount = r.counts.todo;
+  const t = document.querySelector('.tab[data-box=todo]'); if (t) t.innerHTML = '결재할 문서' + (r.counts.todo ? `<span class="badge">${r.counts.todo}</span>` : '');
+  if (navigator.setAppBadge) { try { r.counts.todo ? navigator.setAppBadge(r.counts.todo) : navigator.clearAppBadge(); } catch (e) { } }
+  const me = state.me;
+  const isStandalone = matchMedia('(display-mode: standalone)').matches;
+  const banners = [
+    state.installEvt && !isStandalone && !localStorage.getItem('install_dismissed') ? `<div class="banner">${ICON.install}<p>휴대폰 홈 화면에 앱으로 설치하면 더 편해요.</p><button id="installBtn">설치</button><button class="x" id="installX">✕</button></div>` : '',
+    !DEMO && !(localStorage.getItem('fcm_token') && 'Notification' in window && Notification.permission === 'granted') ? `<div class="banner">${ICON.bell}<p>결재 차례와 오늘 일정을 휴대폰으로 알려 드릴게요.</p><button id="pushBanner">알림 켜기</button></div>` : '',
+    !state.myStamp ? `<div class="banner">${ICON.stamp}<p>도장·서명을 등록하면 승인할 때 결재란에 찍혀요.</p><button id="stampBanner">등록</button></div>` : '',
+  ].join('');
+  // 2주 일정: 오늘, 내일은 항상 보이고 나머지는 일정 있는 날만
+  const byDay = {}; r.events.forEach(e => (byDay[e.date] = byDay[e.date] || []).push(e));
+  const days = []; for (let i = 0; i < 14; i++) { const d = addDays(r.today, i); if (i < 2 || byDay[d]) days.push(d); }
+  const evHtml = days.map((d, i) => `<div class="day ${i === 0 ? 'today' : ''}"><div class="day-h">${i === 0 ? '오늘 · ' : i === 1 ? '내일 · ' : ''}${dayLabel(d)}</div>
+      ${(byDay[d] || []).map(e => `<button class="ev" data-id="${esc(e.id)}"><span class="ev-t">${esc(e.time || '종일')}</span><span class="ev-b"><b>${esc(e.title)}</b>${e.place ? `<span>${esc(e.place)}</span>` : ''}</span>${e.docId ? `<span class="chip ing">${esc(e.docId)}</span>` : ''}</button>`).join('') || `<div class="ev none">일정 없음</div>`}
+    </div>`).join('');
+  const tiles = [['mine', 'drafting', '기안 진행', 'gray'], ['todo', 'todo', '결재 대기', 'blue'], ['rej', 'rejected', '반려 문서', 'red'], ['fin', 'done', '완료 문서', 'green']]
+    .map(([box, k, l, c]) => `<button class="tile ${c}" data-box="${box}"><span class="tile-n">${r.counts[k]}</span><span class="tile-l">${l}</span></button>`).join('');
+  const recent = r.recent.length ? r.recent.map(d => `<button class="row" data-id="${esc(d.id)}"><span class="num">${esc(d.id)}</span><span class="rt">${esc(d.title)}</span>${statusChip(d.status)}<span class="rd">${esc(d.drafter)} · ${esc(d.createdAt.slice(5, 10))}</span></button>`).join('')
+    : '<div class="empty" style="padding:24px">아직 올라온 문서가 없어요.</div>';
+  document.getElementById('home').innerHTML = `${banners}
+    <div class="home-grid">
+      <section class="card profile">
+        <div class="avatar">${esc((me.name || '?').slice(0, 1))}</div>
+        <div><b class="pn">${esc(me.name)}님</b><div class="sub">${esc(me.title)} · 중구지역사회보장협의체</div><div class="sub">${esc(me.email)}</div></div>
+        <div class="pd">${ICON.cal} ${dayLabel(r.today)}</div>
+      </section>
+      <section class="card sched">
+        <div class="card-head"><p class="card-title">다가오는 일정</p><button class="mini" id="addEv">${ICON.plus} 일정 추가</button></div>
+        ${evHtml}
+      </section>
+      <section class="card docs-c"><p class="card-title">내 문서</p><div class="tiles">${tiles}</div></section>
+      <section class="card recent"><p class="card-title">최근 문서</p><div class="rows">${recent}</div></section>
+    </div>`;
+  bindHeader();
+  const pb = document.getElementById('pushBanner'); if (pb) pb.onclick = enablePush;
+  const sb = document.getElementById('stampBanner'); if (sb) sb.onclick = () => { location.hash = '#/stamp'; };
+  document.getElementById('addEv').onclick = () => { location.hash = '#/event'; };
+  document.querySelectorAll('.ev[data-id]').forEach(b => b.onclick = () => { location.hash = '#/event/' + encodeURIComponent(b.dataset.id); });
+  document.querySelectorAll('.tile').forEach(b => b.onclick = () => { location.hash = '#/list/' + b.dataset.box; });
+  document.querySelectorAll('.row').forEach(b => b.onclick = () => { location.hash = '#/doc/' + encodeURIComponent(b.dataset.id); });
+}
+
+async function renderEvent(id) {
+  let ev = { date: '', time: '', title: '', place: '', memo: '' };
+  if (id) { try { const r = await api('events', {}); ev = r.events.find(e => e.id === id) || ev; } catch (e) { } }
+  $app.innerHTML = header(false) + `<main class="wrap">
+    <div class="back-row"><button class="icon-btn" id="backBtn" style="background:#fff;color:var(--ink);box-shadow:var(--shadow)">${ICON.back}</button><b>${id ? '일정 고치기' : '일정 추가'}</b></div>
+    <div class="card">
+      <div class="field"><label for="eTitle">제목</label><input type="text" id="eTitle" maxlength="80" placeholder="예) 실무협의체 정기회의" value="${esc(ev.title)}"></div>
+      <div class="field"><label>날짜·시간</label><div class="row2"><input type="date" id="eDate" value="${esc(ev.date)}"><input type="time" id="eTime" value="${esc(ev.time)}"></div></div>
+      <div class="field"><label for="ePlace">장소</label><input type="text" id="ePlace" maxlength="80" placeholder="예) 중구청 3층 대회의실" value="${esc(ev.place)}"></div>
+      <div class="field" style="margin-bottom:0"><label for="eMemo">메모</label><textarea id="eMemo" style="min-height:90px" placeholder="준비물, 참석 대상 등">${esc(ev.memo)}</textarea></div>
+      ${ev.docId ? `<p class="sub" style="margin:10px 0 0">관련 문서: <a href="#/doc/${encodeURIComponent(ev.docId)}">${esc(ev.docId)}</a></p>` : ''}
+    </div>
+    <p class="sub">등록하면 다른 두 분께 바로 알림이 가고, 전날 저녁 6시와 당일 아침 7시에 세 분 모두 다시 알려 드려요.</p>
+    <div class="actions"><div class="btn-row">${id ? '<button class="btn bad" id="delEv">삭제</button>' : ''}<button class="btn primary" id="saveEv">저장</button></div></div>
+  </main>`;
+  bindHeader();
+  document.getElementById('backBtn').onclick = goBack;
+  document.getElementById('saveEv').onclick = async () => {
+    const p = { id: id || '', title: document.getElementById('eTitle').value.trim(), date: document.getElementById('eDate').value, time: document.getElementById('eTime').value,
+      place: document.getElementById('ePlace').value.trim(), memo: document.getElementById('eMemo').value.trim(), docId: ev.docId || '' };
+    if (!p.title) return toast('제목을 적어 주세요.');
+    if (!p.date) return toast('날짜를 골라 주세요.');
+    busy(true); try { await api('saveEvent', p); toast('일정을 저장했어요.'); location.hash = '#/home'; } catch (e) { toast(e.message, 4000); } finally { busy(false); }
+  };
+  const del = document.getElementById('delEv');
+  if (del) del.onclick = async () => {
+    if (!confirm('이 일정을 지울까요?')) return;
+    busy(true); try { await api('deleteEvent', { id }); toast('지웠어요.'); location.hash = '#/home'; } catch (e) { toast(e.message, 4000); } finally { busy(false); }
+  };
+}
+
+function demoDay(n) { const t = new Date(Date.now() + n * 86400000); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`; }
+function demoEvents(s) {
+  if (!s.events) s.events = [
+    { id: 'e1', date: demoDay(0), time: '14:00', title: '사회적고립예방분과 6차 회의', place: '중구청 3층 소회의실', memo: '', docId: '', by: '김사무' },
+    { id: 'e2', date: demoDay(3), time: '10:30', title: '실무협의체 정기회의', place: '중구종합사회복지관', memo: '', docId: '', by: '김사무' },
+  ];
+  return s.events;
 }
 
 /* ───────────── 내 도장·서명 ───────────── */
@@ -539,6 +649,8 @@ async function mockApi(action, p) {
       if (p.box === 'todo') docs = docs.filter(turn);
       else if (p.box === 'mine') docs = docs.filter(d => d.drafterEmail === me.email);
       else if (p.box === 'done') docs = docs.filter(d => d.line.some(l => !l.drafter && l.email === me.email && (l.status === '승인' || l.status === '반려')));
+      else if (p.box === 'rej') docs = docs.filter(d => d.status === '반려');
+      else if (p.box === 'fin') docs = docs.filter(d => d.status === '승인완료');
       const q = (p.q || '').toLowerCase();
       if (q) docs = docs.filter(d => (d.id + d.title + d.drafter).toLowerCase().includes(q));
       return { docs: docs.map(strip), todoCount: s.docs.filter(turn).length };
@@ -551,7 +663,7 @@ async function mockApi(action, p) {
       const line = [{ ...me, status: '기안', drafter: true, at: demoNow(), comment: '', stamp: (s.stamps || {})[me.email] || '' }].concat(DEMO_USERS.filter(u => u.email !== me.email).map(u => ({ ...u, status: '대기', at: '', comment: '' })));
       const d = { id, title: p.title, content: p.content, drafterEmail: me.email, drafter: me.name, createdAt: demoNow(), status: '진행중', step: 1, line,
         files: p.files.map(f => ({ name: f.name, url: '#', size: f.size })), urgent: p.urgent, originId: p.originId, history: [] };
-      log(d, '기안'); s.docs.unshift(d); save(); return { id };
+      log(d, '기안'); s.docs.unshift(d); if (p.event) demoEvents(s).push({ id: String(Date.now()), ...p.event, title: p.title, memo: '', docId: id, by: me.name }); save(); return { id };
     }
     case 'act': {
       const d = find(p.id); if (!turn(d)) throw new Error('지금은 결재 차례가 아닙니다.');
@@ -562,6 +674,16 @@ async function mockApi(action, p) {
       save(); return { status: d.status };
     }
     case 'withdraw': { const d = find(p.id); d.status = '회수'; d.doneAt = demoNow(); log(d, '회수'); save(); return { status: d.status }; }
+    case 'home': {
+      const today = demoDay(0), end = demoDay(13);
+      return { today, counts: { drafting: s.docs.filter(d => d.drafterEmail === me.email && d.status === '진행중').length, todo: s.docs.filter(turn).length,
+        rejected: s.docs.filter(d => d.status === '반려').length, done: s.docs.filter(d => d.status === '승인완료').length },
+        events: demoEvents(s).filter(e => e.date >= today && e.date <= end), recent: s.docs.slice(0, 6).map(strip) };
+    }
+    case 'events': return { events: demoEvents(s) };
+    case 'saveEvent': { const evs = demoEvents(s); const e = { id: p.id || String(Date.now()), date: p.date, time: p.time || '', title: p.title, place: p.place || '', memo: p.memo || '', docId: p.docId || '', by: me.name };
+      const i = evs.findIndex(x => x.id === e.id); if (i >= 0) evs[i] = e; else evs.push(e); save(); return { id: e.id }; }
+    case 'deleteEvent': { s.events = demoEvents(s).filter(e => e.id !== p.id); save(); return {}; }
     default: return {};
   }
 }

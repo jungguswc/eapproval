@@ -62,6 +62,7 @@ function setup() {
   ensureSheet_(ss, SHEETS.DOCS, DOC_HEADERS);
   ensureSheet_(ss, SHEETS.LOG, ['일시', '문서번호', '제목', '처리자', '직책', '처리', '의견']);
   ensureSheet_(ss, SHEETS.TOKENS, ['이메일', '알림토큰', '등록일시', '기기']);
+  ensureSheet_(ss, SHEETS.EVENTS, EVENT_HEADERS);
   const first = ss.getSheets()[0];
   if (first.getName() === '시트1' || first.getName() === 'Sheet1') ss.deleteSheet(first);
 
@@ -83,6 +84,11 @@ function setup() {
     const em = m.email.trim().toLowerCase();
     if (em !== me) { try { root.addViewer(em); } catch (e) { Logger.log('공유 실패: ' + em + ' ' + e); } }
   });
+
+  // 일정 알림: 매일 아침 7시(오늘 일정), 저녁 6시(내일 일정)
+  ScriptApp.getProjectTriggers().forEach(t => { if (['morningBrief', 'eveningBrief'].indexOf(t.getHandlerFunction()) >= 0) ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('morningBrief').timeBased().everyDays(1).atHour(7).inTimezone(TZ).create();
+  ScriptApp.newTrigger('eveningBrief').timeBased().everyDays(1).atHour(18).inTimezone(TZ).create();
 
   // 설정값 저장
   props.setProperty('FIREBASE_API_KEY', CONFIG.FIREBASE_API_KEY.trim());
@@ -109,7 +115,8 @@ function testPush() {
 
 /* ───────────────────────── 상수 ───────────────────────── */
 
-const SHEETS = { MEMBERS: '구성원', DOCS: '문서', LOG: '결재이력', TOKENS: '알림토큰' };
+const SHEETS = { MEMBERS: '구성원', DOCS: '문서', LOG: '결재이력', TOKENS: '알림토큰', EVENTS: '일정' };
+const EVENT_HEADERS = ['ID', '날짜', '시간', '제목', '장소', '메모', '관련문서', '등록자', '등록일시'];
 const DOC_HEADERS = ['문서번호', '제목', '내용', '기안자이메일', '기안자', '기안일시', '상태', '현재단계',
   '결재선', '폴더링크', '첨부', '완료일시', '결재기록PDF', '긴급', '원문서번호'];
 const COL = {}; DOC_HEADERS.forEach((h, i) => COL[h] = i);
@@ -139,6 +146,10 @@ const ACTIONS = {
   saveStamp: (user, req) => withLock_(() => saveStamp_(user, req)),
   deleteStamp: (user) => withLock_(() => saveStamp_(user, { remove: true })),
   list: (user, req) => listDocs_(user, req),
+  home: (user) => home_(user),
+  events: (user, req) => ({ events: listEvents_(req.from, req.to) }),
+  saveEvent: (user, req) => withLock_(() => saveEvent_(user, req)),
+  deleteEvent: (user, req) => withLock_(() => deleteEvent_(user, req)),
   get: (user, req) => getDoc_(user, req.id),
   create: (user, req) => withLock_(() => createDoc_(user, req)),
   act: (user, req) => withLock_(() => actDoc_(user, req)),
@@ -267,6 +278,8 @@ function listDocs_(user, req) {
   const isMyTurn = d => d.status === STATUS.ING && d.line[d.step] && d.line[d.step].email === user.email;
   if (box === 'todo') docs = docs.filter(isMyTurn);
   else if (box === 'mine') docs = docs.filter(d => d.drafterEmail === user.email);
+  else if (box === 'rej') docs = docs.filter(d => d.status === STATUS.REJ && d.line.some(l => l.email === user.email));
+  else if (box === 'fin') docs = docs.filter(d => d.status === STATUS.DONE && d.line.some(l => l.email === user.email));
   else if (box === 'done') docs = docs.filter(d => d.line.some(l => !l.drafter && l.email === user.email && (l.status === '승인' || l.status === '반려')));
   if (q) docs = docs.filter(d => (d.id + ' ' + d.title + ' ' + d.drafter).toLowerCase().indexOf(q) >= 0);
   docs.reverse();
@@ -333,6 +346,9 @@ function createDoc_(user, req) {
 
   const doc = { id, title };
   log_(doc, user, '기안', '');
+  if (req.event && req.event.date) {
+    try { saveEvent_(user, Object.assign({}, req.event, { title: req.event.title || title, docId: id }), true); } catch (e) { Logger.log('일정 등록 실패: ' + e); }
+  }
   const next = line[1];
   if (next) notify_(next.email, (req.urgent ? '[긴급] ' : '') + '결재 요청', `${user.name} ${user.title}님이 「${title}」 결재를 요청했어요.`, id);
   return { id };
@@ -466,7 +482,7 @@ function notify_(email, title, body, docId) {
     const tokens = ss_().getSheetByName(SHEETS.TOKENS).getDataRange().getValues().slice(1)
       .filter(r => String(r[0]).toLowerCase() === email).map(r => r[1]);
     const appUrl = props.getProperty('APP_URL') || '';
-    const link = appUrl ? appUrl + (appUrl.indexOf('?') >= 0 ? '&' : '?') + 'doc=' + encodeURIComponent(docId) : '';
+    const link = appUrl && docId ? appUrl + (appUrl.indexOf('?') >= 0 ? '&' : '?') + 'doc=' + encodeURIComponent(docId) : appUrl;
     if (tokens.length && props.getProperty('SA_PRIVATE_KEY')) {
       const access = fcmAccessToken_();
       tokens.forEach(token => {
@@ -565,3 +581,79 @@ function stampById_(fileId) {
     return url;
   } catch (e) { return ''; }
 }
+
+/* ───────────────────────── 홈 화면 ───────────────────────── */
+
+function home_(user) {
+  const all = readDocs_().map(x => rowToDoc_(x.r, false));
+  const mine = d => d.line.some(l => l.email === user.email);
+  const counts = {
+    drafting: all.filter(d => d.drafterEmail === user.email && d.status === STATUS.ING).length,
+    todo: all.filter(d => d.status === STATUS.ING && d.line[d.step] && d.line[d.step].email === user.email).length,
+    rejected: all.filter(d => d.status === STATUS.REJ && mine(d)).length,
+    done: all.filter(d => d.status === STATUS.DONE && mine(d)).length,
+  };
+  const today = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
+  const end = Utilities.formatDate(new Date(Date.now() + 13 * 86400000), TZ, 'yyyy-MM-dd');
+  return {
+    today, counts,
+    events: listEvents_(today, end),
+    recent: all.slice(-6).reverse(),
+    myStamp: !!user.stampId,
+  };
+}
+
+/* ───────────────────────── 일정 ───────────────────────── */
+
+function evSheet_() {
+  const ss = ss_();
+  return ss.getSheetByName(SHEETS.EVENTS) || ensureSheet_(ss, SHEETS.EVENTS, EVENT_HEADERS);
+}
+
+function ymd_(v) { return v instanceof Date ? Utilities.formatDate(v, TZ, 'yyyy-MM-dd') : String(v || ''); }
+function hm_(v) { return v instanceof Date ? Utilities.formatDate(v, TZ, 'HH:mm') : String(v || ''); }
+
+function listEvents_(from, to) {
+  const rows = evSheet_().getDataRange().getValues().slice(1).filter(r => r[0]);
+  return rows.map(r => ({ id: String(r[0]), date: ymd_(r[1]), time: hm_(r[2]), title: String(r[3]), place: String(r[4]), memo: String(r[5]), docId: String(r[6]), by: String(r[7]) }))
+    .filter(e => (!from || e.date >= from) && (!to || e.date <= to))
+    .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+}
+
+function saveEvent_(user, req, quiet) {
+  const date = String(req.date || '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('날짜를 골라 주세요.');
+  const title = String(req.title || '').trim();
+  if (!title) throw new Error('일정 제목을 적어 주세요.');
+  const sh = evSheet_();
+  const row = [req.id || Utilities.getUuid().slice(0, 8), date, String(req.time || ''), title, String(req.place || ''), String(req.memo || ''), String(req.docId || ''), user.name, now_()];
+  const rows = sh.getDataRange().getValues();
+  const i = req.id ? rows.findIndex((r, k) => k > 0 && String(r[0]) === String(req.id)) : -1;
+  if (i > 0) { row[6] = row[6] || rows[i][6]; sh.getRange(i + 1, 1, 1, row.length).setNumberFormat('@').setValues([row]); }
+  else sh.getRange(sh.getLastRow() + 1, 1, 1, row.length).setNumberFormat('@').setValues([row]);
+  if (!quiet && i < 0) {
+    const when = `${date.slice(5).replace('-', '/')}${row[2] ? ' ' + row[2] : ''}`;
+    getMembers_().forEach(m => { if (m.email !== user.email) notify_(m.email, '새 일정', `${when} ${title}${row[4] ? ' (' + row[4] + ')' : ''}`, ''); });
+  }
+  return { id: row[0] };
+}
+
+function deleteEvent_(user, req) {
+  const sh = evSheet_();
+  const rows = sh.getDataRange().getValues();
+  for (let i = rows.length - 1; i >= 1; i--) if (String(rows[i][0]) === String(req.id)) sh.deleteRow(i + 1);
+  return { ok: true };
+}
+
+function brief_(dayOffset, label) {
+  const d = Utilities.formatDate(new Date(Date.now() + dayOffset * 86400000), TZ, 'yyyy-MM-dd');
+  const evs = listEvents_(d, d);
+  if (!evs.length) return;
+  const body = evs.map(e => `${e.time || '종일'} ${e.title}${e.place ? ' (' + e.place + ')' : ''}`).join('\n');
+  getMembers_().forEach(m => notify_(m.email, `${label} 일정 ${evs.length}건`, body, evs.length === 1 && evs[0].docId ? evs[0].docId : ''));
+}
+
+/** 매일 아침 7시: 오늘 일정 알림 (setup 이 자동으로 예약합니다) */
+function morningBrief() { brief_(0, '오늘'); }
+/** 매일 저녁 6시: 내일 일정 알림 */
+function eveningBrief() { brief_(1, '내일'); }
