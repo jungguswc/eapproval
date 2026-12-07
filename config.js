@@ -4,7 +4,7 @@ self.APP_CONFIG = {
   TITLE: '대구중구지역사회보장협의체 전자결재시스템',
   SHORT_TITLE: '협의체 전자결재',
   // 앱스 스크립트 웹 앱 주소 (https://script.google.com/macros/s/..../exec)
-  API_URL: '',
+  API_URL: 'https://script.google.com/macros/s/AKfycbwRebncyt9gzZ2AqMZpHp_l9nWwpaYg0348Pii5KeWhxaSh3KrJNq0jni_S4S29qLU/exec',
   // Firebase 콘솔 > 프로젝트 설정 > 일반 > 내 앱 > SDK 설정 및 구성
   FIREBASE: {
     apiKey: 'AIzaSyC6KOHH-oekzvaYN9UxZO2LTNgWLbzcfd0',

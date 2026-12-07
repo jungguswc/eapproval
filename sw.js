@@ -1,5 +1,5 @@
 // 서비스 워커: 앱 설치(오프라인 화면) + 푸시 알림
-const CACHE = 'eapproval-v1';
+const CACHE = 'eapproval-v2';
 const SHELL = ['./', './index.html', './styles.css', './app.js', './config.js', './manifest.webmanifest', './icons/icon-192.png', './icons/badge-96.png'];
 
 importScripts('./config.js');
