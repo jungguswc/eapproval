@@ -263,8 +263,9 @@ async function renderDoc(id) {
     else seal = `<div class="seal wait">대기</div>`;
     return `<div class="stamp"><div class="role">${esc(l.title)}</div><div class="mark">${seal}</div><div class="nm">${esc(l.name)}</div><div class="dt">${esc((l.at || '').slice(5))}</div></div>`;
   }).join('');
+  const canDelFile = d.drafterEmail === state.me.email && d.status !== '승인완료';
   const files = d.files.length ? `<div class="card"><p class="card-title">첨부파일 ${d.files.length}개</p><ul class="files">${d.files.map(f =>
-    `<li><a href="${esc(f.url)}" target="_blank" rel="noopener">${ICON.file}<span class="nm">${esc(f.name)}</span><span class="sz">${f.size ? fmtSize(f.size) : ''}</span></a></li>`).join('')}</ul>
+    `<li class="file-row"><a href="${esc(f.url)}" target="_blank" rel="noopener">${ICON.file}<span class="nm">${esc(f.name)}</span><span class="sz">${f.size ? fmtSize(f.size) : ''}</span></a>${canDelFile ? `<button class="del-file" data-fid="${esc(f.id || '')}" data-name="${esc(f.name)}">삭제</button>` : ''}</li>`).join('')}</ul>
     ${d.folderUrl && !DEMO ? `<p class="sub" style="margin:10px 0 0"><a href="${esc(d.folderUrl)}" target="_blank" rel="noopener">구글드라이브 폴더 열기</a></p>` : ''}</div>` : '';
   const history = d.history.map(h => `<li><b>${esc(h.title)} ${esc(h.name)}</b> · ${esc(h.action)}<div class="when">${esc(h.at)}</div>${h.comment ? `<div class="cmt">${esc(h.comment)}</div>` : ''}</li>`).join('');
 
@@ -273,7 +274,7 @@ async function renderDoc(id) {
   if (myTurn) actions = `<div class="actions">${noStamp}<textarea id="cmt" placeholder="의견 (반려할 때는 꼭 적어 주세요)"></textarea>
       <div class="btn-row"><button class="btn bad" id="rejBtn">반려</button><button class="btn ok" id="okBtn">승인</button></div></div>`;
   else if (isDrafter && d.status === '진행중') actions = `<div class="actions"><div class="btn-row"><button class="btn ghost" id="wdBtn">회수하기</button></div></div>`;
-  else if (isDrafter && (d.status === '반려' || d.status === '회수')) actions = `<div class="actions"><div class="btn-row"><button class="btn primary" id="reBtn">고쳐서 다시 올리기</button></div></div>`;
+  else if (isDrafter && (d.status === '반려' || d.status === '회수')) actions = `<div class="actions"><div class="btn-row"><button class="btn bad" id="delDocBtn">문서 삭제</button><button class="btn primary" id="reBtn">고쳐서 다시 올리기</button></div></div>`;
 
   document.getElementById('doc').innerHTML = `
     <div class="card">
@@ -305,6 +306,14 @@ async function renderDoc(id) {
     busy(true); try { await api('withdraw', { id: d.id }); toast('회수했어요.'); renderDoc(d.id); } catch (e) { toast(e.message, 4000); } finally { busy(false); }
   };
   const re = document.getElementById('reBtn'); if (re) re.onclick = () => { location.hash = '#/new/' + encodeURIComponent(d.id); };
+  const dd = document.getElementById('delDocBtn'); if (dd) dd.onclick = async () => {
+    if (!confirm(`「${d.title}」 문서를 완전히 삭제할까요?\n\n첨부파일과 드라이브 폴더, 결재 기록, 연결된 일정이 모두 지워지고 되돌릴 수 없어요.`)) return;
+    busy(true, '삭제 중…'); try { await api('deleteDoc', { id: d.id }); toast('문서를 삭제했어요.'); location.hash = '#/home'; } catch (e) { toast(e.message, 4000); } finally { busy(false); }
+  };
+  document.querySelectorAll('.del-file').forEach(b => b.onclick = async () => {
+    if (!confirm(`첨부파일 「${b.dataset.name}」을(를) 삭제할까요?\n드라이브에서도 지워지고, 위원장님들도 더 이상 볼 수 없어요.`)) return;
+    busy(true, '삭제 중…'); try { await api('deleteFile', { id: d.id, fileId: b.dataset.fid }); toast('첨부파일을 삭제했어요.'); renderDoc(d.id); } catch (e) { toast(e.message, 4000); } finally { busy(false); }
+  });
 }
 
 function goBack() { if (history.length > 1) history.back(); else location.hash = '#/home'; }
@@ -673,6 +682,8 @@ async function mockApi(action, p) {
       else { d.status = '승인완료'; d.doneAt = demoNow(); d.step = d.line.length; d.pdfUrl = '#'; }
       save(); return { status: d.status };
     }
+    case 'deleteDoc': { const d = find(p.id); if (!['회수', '반려'].includes(d.status)) throw new Error('회수하거나 반려된 문서만 삭제할 수 있습니다.'); s.docs = s.docs.filter(x => x.id !== p.id); s.events = demoEvents(s).filter(e => e.docId !== p.id); save(); return {}; }
+    case 'deleteFile': { const d = find(p.id); const i = d.files.findIndex(f => (f.id || '') === p.fileId); if (i >= 0) { log(d, '첨부삭제', d.files[i].name); d.files.splice(i, 1); } save(); return {}; }
     case 'withdraw': { const d = find(p.id); d.status = '회수'; d.doneAt = demoNow(); log(d, '회수'); save(); return { status: d.status }; }
     case 'home': {
       const today = demoDay(0), end = demoDay(13);

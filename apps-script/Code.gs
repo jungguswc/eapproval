@@ -154,6 +154,8 @@ const ACTIONS = {
   create: (user, req) => withLock_(() => createDoc_(user, req)),
   act: (user, req) => withLock_(() => actDoc_(user, req)),
   withdraw: (user, req) => withLock_(() => withdrawDoc_(user, req)),
+  deleteDoc: (user, req) => withLock_(() => deleteDoc_(user, req)),
+  deleteFile: (user, req) => withLock_(() => deleteFile_(user, req)),
   registerToken: (user, req) => registerToken_(user, req),
   unregisterToken: (user, req) => unregisterToken_(user, req),
 };
@@ -403,6 +405,42 @@ function actDoc_(user, req) {
     d.line.forEach(l => { if (l.email !== user.email) notify_(l.email, '결재 완료', `「${d.title}」 결재가 최종 승인되었어요.`, d.id); });
   }
   return { status: d.status };
+}
+
+/* ───────────────────────── 삭제 (기안자만) ───────────────────────── */
+
+// 회수·반려된 문서를 통째로 지웁니다: 드라이브 폴더(첨부·PDF) → 휴지통, 시트의 문서·결재이력·관련 일정 행 삭제
+function deleteDoc_(user, req) {
+  const found = findRow_(req.id);
+  const d = rowToDoc_(found.r, true);
+  if (d.drafterEmail !== user.email) throw new Error('기안자만 삭제할 수 있습니다.');
+  if (d.status !== STATUS.WD && d.status !== STATUS.REJ) throw new Error('회수하거나 반려된 문서만 삭제할 수 있습니다. 진행 중인 문서는 먼저 회수해 주세요.');
+  const folderId = (d.folderUrl.split('/folders/')[1] || '').split('?')[0];
+  if (folderId) { try { DriveApp.getFolderById(folderId).setTrashed(true); } catch (e) { Logger.log('폴더 삭제 실패: ' + e); } }
+  ss_().getSheetByName(SHEETS.DOCS).deleteRow(found.row);
+  const log = ss_().getSheetByName(SHEETS.LOG);
+  const lv = log.getDataRange().getValues();
+  for (let i = lv.length - 1; i >= 1; i--) if (String(lv[i][1]) === d.id) log.deleteRow(i + 1);
+  const ev = evSheet_();
+  const evv = ev.getDataRange().getValues();
+  for (let i = evv.length - 1; i >= 1; i--) if (String(evv[i][6]) === d.id) ev.deleteRow(i + 1);
+  return { ok: true };
+}
+
+// 첨부파일 하나를 지웁니다 (최종 승인된 문서는 기록 보존을 위해 지울 수 없음)
+function deleteFile_(user, req) {
+  const found = findRow_(req.id);
+  const d = rowToDoc_(found.r, true);
+  if (d.drafterEmail !== user.email) throw new Error('기안자만 첨부파일을 지울 수 있습니다.');
+  if (d.status === STATUS.DONE) throw new Error('결재가 끝난 문서의 첨부파일은 지울 수 없습니다.');
+  const idx = d.files.findIndex(f => f.id === req.fileId);
+  if (idx < 0) throw new Error('첨부파일을 찾을 수 없습니다.');
+  const f = d.files[idx];
+  try { DriveApp.getFileById(f.id).setTrashed(true); } catch (e) { Logger.log('파일 삭제 실패: ' + e); }
+  d.files.splice(idx, 1);
+  ss_().getSheetByName(SHEETS.DOCS).getRange(found.row, COL['첨부'] + 1).setValue(JSON.stringify(d.files));
+  log_(d, user, '첨부삭제', f.name);
+  return { ok: true };
 }
 
 function withdrawDoc_(user, req) {
