@@ -1,16 +1,20 @@
 /**
- * 대구중구지역사회보장협의체 전자결재시스템 - 서버(구글 앱스 스크립트)
+ * 협의체 전자결재시스템 - 서버(구글 앱스 스크립트)
  *
  * 처음 한 번만:
- *   1) 아래 CONFIG 의 빈칸을 채웁니다. (안내서 3단계 참고)
+ *   1) 아래 「설정 시작」~「설정 끝」 사이의 빈칸을 채웁니다.
+ *      (설치 도우미 setup.html 을 쓰면 이 부분이 채워진 전체 코드를 만들어 줍니다.)
  *   2) 위쪽 메뉴에서 함수 "setup" 을 선택하고 [실행]을 누릅니다.
- *   3) [배포] > [새 배포] > 웹 앱 (실행: 나, 액세스: 모든 사용자) 로 배포합니다.
+ *   3) 함수 "checkSetup" 을 실행해 모든 항목이 [OK] 인지 확인합니다.
+ *   4) [배포] > [새 배포] > 웹 앱 (실행: 나, 액세스: 모든 사용자) 로 배포합니다.
  */
 
+// ==== 설정 시작 ====
 const CONFIG = {
-  APP_TITLE: '대구중구지역사회보장협의체 전자결재시스템',
+  // 앱 제목 (알림 메일·결재완료 PDF에 표시)
+  APP_TITLE: '',
 
-  // 결재선 순서대로 적습니다. 첫 번째 사람이 기본 기안자입니다.
+  // 결재선 순서대로 적습니다. 첫 번째 사람이 기본 기안자(관리자)입니다. 2~6명.
   MEMBERS: [
     { email: '', name: '', title: '사무국장' },
     { email: '', name: '', title: '실무위원장' },
@@ -18,11 +22,11 @@ const CONFIG = {
   ],
 
   // Firebase 콘솔 > 프로젝트 설정 > 일반 > 웹 앱의 apiKey, projectId
-  FIREBASE_API_KEY: 'AIzaSyC6KOHH-oekzvaYN9UxZO2LTNgWLbzcfd0',
-  FIREBASE_PROJECT_ID: 'junggu-eapproval',
+  FIREBASE_API_KEY: '',
+  FIREBASE_PROJECT_ID: '',
 
-  // 앱 주소 (알림을 누르면 열리는 주소)
-  APP_URL: 'https://jungguswc.github.io/eapproval/',
+  // 앱 주소 (알림을 누르면 열리는 주소). 예) https://아이디.github.io/eapproval/
+  APP_URL: '',
 
   // Firebase 콘솔 > 프로젝트 설정 > 서비스 계정 > [새 비공개 키 생성] 으로 받은
   // JSON 파일 내용을 백틱(`) 사이에 통째로 붙여 넣습니다.
@@ -31,6 +35,7 @@ const CONFIG = {
   // 푸시 알림과 함께 메일 알림도 보낼지 (true / false)
   EMAIL_ALSO: false,
 };
+// ==== 설정 끝 ====
 
 /* ───────────────────────── 최초 설정 ───────────────────────── */
 
@@ -94,10 +99,12 @@ function setup() {
   props.setProperty('FIREBASE_API_KEY', CONFIG.FIREBASE_API_KEY.trim());
   props.setProperty('FIREBASE_PROJECT_ID', CONFIG.FIREBASE_PROJECT_ID.trim());
   props.setProperty('APP_URL', (CONFIG.APP_URL || '').trim());
-  if (CONFIG.SERVICE_ACCOUNT_JSON.trim()) {
-    const sa = JSON.parse(CONFIG.SERVICE_ACCOUNT_JSON);
+  if (String(CONFIG.SERVICE_ACCOUNT_JSON || '').trim()) {
+    const sa = parseServiceAccount_(CONFIG.SERVICE_ACCOUNT_JSON);
     props.setProperty('SA_CLIENT_EMAIL', sa.client_email);
     props.setProperty('SA_PRIVATE_KEY', sa.private_key);
+  } else if (!props.getProperty('SA_PRIVATE_KEY')) {
+    Logger.log('주의: SERVICE_ACCOUNT_JSON 이 비어 있어 휴대폰 푸시 알림은 아직 가지 않습니다.');
   }
   CacheService.getScriptCache().remove('members');
 
@@ -106,7 +113,46 @@ function setup() {
   Logger.log('기록 시트: ' + ss.getUrl());
 }
 
-/** 설정 확인용: 실행하면 결재선 첫 번째 분(사무국장)에게 시험 알림을 보냅니다. */
+function appTitle_() { return CONFIG.APP_TITLE || '전자결재시스템'; }
+
+/** 서비스 계정 JSON 읽기: 백틱 안에 붙여 넣으면 줄바꿈(\n)이 실제 줄바꿈으로 바뀌어 JSON.parse 가 실패하므로 직접 꺼냅니다. */
+function parseServiceAccount_(text) {
+  text = String(text).trim();
+  try { const sa = JSON.parse(text); if (sa.client_email && sa.private_key) return sa; } catch (e) { }
+  const em = text.match(/"client_email"\s*:\s*"([^"]+)"/);
+  const pk = text.match(/"private_key"\s*:\s*"([^"]+)"/);
+  if (!em || !pk) throw new Error('SERVICE_ACCOUNT_JSON 을 읽지 못했어요. 받은 JSON 파일 내용을 처음 { 부터 마지막 } 까지 그대로 붙여 넣어 주세요.');
+  return { client_email: em[1], private_key: pk[1].replace(/\\n/g, '\n') };
+}
+
+/** 설치 점검: 실행 후 아래 [실행 로그]에서 모든 줄이 [OK] 인지 확인합니다. */
+function checkSetup() {
+  const props = PropertiesService.getScriptProperties();
+  const out = [];
+  const ok = (good, label, hint) => out.push((good ? '[OK]   ' : '[확인] ') + label + (good || !hint ? '' : '  → ' + hint));
+  let ss = null;
+  try { ss = ss_(); } catch (e) { }
+  ok(!!ss, '기록 시트', 'setup 을 먼저 실행해 주세요.');
+  let members = [];
+  try { members = ss ? getMembers_() : []; } catch (e) { }
+  ok(members.length >= 2, '결재 구성원 ' + members.length + '명' + (members.length ? ' (' + members.map(m => m.title + ' ' + m.name).join(' → ') + ')' : ''), 'MEMBERS 에 이메일을 적고 setup 을 다시 실행해 주세요.');
+  ok(!!props.getProperty('FIREBASE_API_KEY') && !!props.getProperty('FIREBASE_PROJECT_ID'), 'Firebase apiKey·projectId', 'FIREBASE_API_KEY, FIREBASE_PROJECT_ID 를 적고 setup 을 다시 실행해 주세요.');
+  ok(/^https:\/\//.test(props.getProperty('APP_URL') || ''), '앱 주소 ' + (props.getProperty('APP_URL') || '(없음)'), 'APP_URL 을 적고 setup 을 다시 실행해 주세요.');
+  let fcm = false, fcmErr = '';
+  if (props.getProperty('SA_PRIVATE_KEY')) { try { fcm = !!fcmAccessToken_(); } catch (e) { fcmErr = String(e.message || e); } }
+  ok(fcm, '푸시 알림용 서비스 계정 키', fcmErr ? '키 확인 실패: ' + fcmErr : 'SERVICE_ACCOUNT_JSON 을 붙여 넣고 setup 을 다시 실행해 주세요.');
+  const trig = ScriptApp.getProjectTriggers().map(t => t.getHandlerFunction());
+  ok(trig.indexOf('morningBrief') >= 0 && trig.indexOf('eveningBrief') >= 0, '일정 알림(아침 7시·저녁 6시)', 'setup 을 다시 실행해 주세요.');
+  if (ss) {
+    const tk = ss.getSheetByName(SHEETS.TOKENS);
+    const n = tk ? Math.max(0, tk.getLastRow() - 1) : 0;
+    ok(n > 0, '알림을 켠 기기 ' + n + '대', '각자 앱에서 [알림 켜기]를 누르면 늘어납니다. (설치 직후에는 0이 정상)');
+  }
+  Logger.log('\n' + out.join('\n'));
+  Logger.log('웹 앱 배포 여부는 [배포] > [배포 관리]에서 확인하세요. 웹 앱 주소(…/exec)를 앱 설정의 API_URL 에 넣어야 합니다.');
+}
+
+/** 설정 확인용: 실행하면 결재선 첫 번째 분(관리자)에게 시험 알림을 보냅니다. */
 function testPush() {
   const me = getMembers_()[0].email;
   const n = notify_(me, '시험 알림', '전자결재 알림이 정상적으로 도착했어요.', '');
@@ -126,7 +172,7 @@ const TZ = 'Asia/Seoul';
 /* ───────────────────────── 웹 요청 ───────────────────────── */
 
 function doGet() {
-  return json_({ ok: true, app: CONFIG.APP_TITLE });
+  return json_({ ok: true, app: appTitle_() });
 }
 
 function doPost(e) {
@@ -142,7 +188,7 @@ function doPost(e) {
 }
 
 const ACTIONS = {
-  me: (user) => ({ me: publicMember_(user), members: getMembers_().map(publicMember_), title: CONFIG.APP_TITLE, myStamp: stampDataUrl_(user.email) }),
+  me: (user) => ({ me: publicMember_(user), members: getMembers_().map(publicMember_), title: appTitle_(), myStamp: stampDataUrl_(user.email) }),
   saveStamp: (user, req) => withLock_(() => saveStamp_(user, req)),
   deleteStamp: (user) => withLock_(() => saveStamp_(user, { remove: true })),
   list: (user, req) => listDocs_(user, req),
@@ -190,7 +236,7 @@ function auth_(idToken) {
     cache.put(key, email, 600);
   }
   const member = getMembers_().find(m => m.email === email);
-  if (!member) throw new Error(email + ' 계정은 결재 구성원으로 등록되어 있지 않습니다. 사무국장에게 문의해 주세요.');
+  if (!member) throw new Error(email + ' 계정은 결재 구성원으로 등록되어 있지 않습니다. 관리자(앱을 설치한 분)에게 문의해 주세요.');
   return member;
 }
 
@@ -469,7 +515,7 @@ function makeRecordPdf_(d) {
   const comments = d.line.filter(l => l.comment).map(l => `<li>${esc(l.title)} ${esc(l.name)}: ${esc(l.comment)}</li>`).join('');
   const files = d.files.map(f => `<li>${esc(f.name)}</li>`).join('');
   const html = `<html><head><meta charset="utf-8"></head><body style="font-family:sans-serif;padding:24px">
-    <div style="text-align:center;font-size:12px;color:#555">${esc(CONFIG.APP_TITLE)}</div>
+    <div style="text-align:center;font-size:12px;color:#555">${esc(appTitle_())}</div>
     <h2 style="text-align:center;margin:8px 0 20px">결 재 문 서</h2>
     <table style="border-collapse:collapse;margin-left:auto"><tr>${cells}</tr></table>
     <table style="border-collapse:collapse;width:100%;margin-top:20px;font-size:13px">
@@ -541,7 +587,7 @@ function notify_(email, title, body, docId) {
       });
     }
     if (CONFIG.EMAIL_ALSO || (!tokens.length && docId)) {
-      MailApp.sendEmail({ to: email, subject: `[전자결재] ${title}`, body: `${body}\n\n${link || appUrl}`, name: CONFIG.APP_TITLE });
+      MailApp.sendEmail({ to: email, subject: `[전자결재] ${title}`, body: `${body}\n\n${link || appUrl}`, name: appTitle_() });
     }
   } catch (e) { Logger.log('알림 실패: ' + e); }
   return sent;
@@ -570,7 +616,7 @@ function fcmAccessToken_() {
 }
 
 /* ───────────────────────── 도장·서명 ───────────────────────── */
-// 도장 이미지는 공유하지 않는 별도 폴더(사무국장 드라이브)에 보관합니다.
+// 도장 이미지는 공유하지 않는 별도 폴더(설치한 관리자의 드라이브)에 보관합니다.
 
 function publicMember_(m) { return { email: m.email, name: m.name, title: m.title, order: m.order, hasStamp: !!m.stampId }; }
 
