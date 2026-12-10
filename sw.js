@@ -1,9 +1,11 @@
 // 서비스 워커: 앱 설치(오프라인 화면) + 푸시 알림
-const CACHE = 'eapproval-v4';
+const CACHE = 'eapproval-v5';
 const SHELL = ['./', './index.html', './styles.css', './app.js', './config.js', './manifest.webmanifest', './icons/icon-192.png', './icons/badge-96.png'];
 
 importScripts('./config.js');
-const CFG = self.APP_CONFIG || {};
+const RAW_CFG = self.APP_CONFIG || {};
+// 설정의 APP_URL 과 다른 주소에서 돌면 원래 협의체의 Firebase 에 연결하지 않습니다. (app.js 와 같은 규칙)
+const CFG = (RAW_CFG.APP_URL && !self.registration.scope.startsWith(RAW_CFG.APP_URL)) ? {} : RAW_CFG;
 
 if (CFG.FIREBASE && CFG.FIREBASE.apiKey) {
   importScripts('https://www.gstatic.com/firebasejs/12.10.0/firebase-app-compat.js');

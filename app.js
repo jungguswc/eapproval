@@ -1,5 +1,10 @@
-// 대구중구지역사회보장협의체 전자결재시스템 - 화면
-const CFG = self.APP_CONFIG || {};
+// 협의체 전자결재시스템 - 화면 (지역별 값은 config.js 에만 있습니다)
+const RAW_CFG = self.APP_CONFIG || {};
+// 설정의 APP_URL 과 다른 주소(복사해 간 저장소 등)에서 열리면 원래 협의체 서버에 붙지 않도록 체험 모드로 엽니다.
+const CFG = (RAW_CFG.APP_URL && !(location.origin + location.pathname).startsWith(RAW_CFG.APP_URL))
+  ? { TITLE: '전자결재시스템 (설정 전)', SUBTITLE: '설치 도우미(setup.html)로 만든 config.js 를 올리면 실제 모드로 바뀌어요.' }
+  : RAW_CFG;
+if (CFG.TITLE) document.title = CFG.TITLE;
 const DEMO = !CFG.API_URL || !CFG.FIREBASE || !CFG.FIREBASE.apiKey;
 const FB_VER = '12.10.0';
 const MAX_UPLOAD = 20 * 1024 * 1024; // 첨부 합계 20MB
@@ -138,7 +143,7 @@ function renderLogin() {
   $app.innerHTML = `<div class="login">
     <img src="icons/icon-192.png" alt="">
     <h1>${esc(CFG.TITLE || '전자결재시스템')}</h1>
-    <p>사무국장 · 실무위원장 · 공동위원장 문서 결재</p>
+    <p>${esc(CFG.SUBTITLE || '전자 문서 결재')}</p>
     <button class="gbtn" id="signin">${ICON.google} Google 계정으로 로그인</button>
     ${demo}
   </div>`;
@@ -338,7 +343,7 @@ async function renderCompose(fromId) {
       <div class="field"><label class="check"><input type="checkbox" id="withEv"> 회의·행사 일정도 함께 등록</label>
         <div id="evBox" class="ev-inline" hidden>
           <div class="row2"><input type="date" id="evDate"><input type="time" id="evTime"></div>
-          <input type="text" id="evPlace" placeholder="장소 (예: 중구청 3층 대회의실)">
+          <input type="text" id="evPlace" placeholder="장소 (예: ${esc(CFG.PLACE_EXAMPLE || '3층 대회의실')})">
           <p class="sub" style="margin:4px 0 0">등록하면 세 분 모두 홈 화면에서 보고, 전날 저녁 6시와 당일 아침 7시에 알림을 받아요.</p>
         </div></div>
       <div class="field" style="margin-bottom:0"><label>결재선</label>
@@ -429,7 +434,7 @@ async function renderHome() {
     <div class="home-grid">
       <section class="card profile">
         <div class="avatar">${esc((me.name || '?').slice(0, 1))}</div>
-        <div><b class="pn">${esc(me.name)}님</b><div class="sub">${esc(me.title)} · 중구지역사회보장협의체</div><div class="sub">${esc(me.email)}</div></div>
+        <div><b class="pn">${esc(me.name)}님</b><div class="sub">${esc(me.title)}${CFG.ORG_NAME ? ' · ' + esc(CFG.ORG_NAME) : ''}</div><div class="sub">${esc(me.email)}</div></div>
         <div class="pd">${ICON.cal} ${dayLabel(r.today)}</div>
       </section>
       <section class="card sched">
@@ -456,7 +461,7 @@ async function renderEvent(id) {
     <div class="card">
       <div class="field"><label for="eTitle">제목</label><input type="text" id="eTitle" maxlength="80" placeholder="예) 실무협의체 정기회의" value="${esc(ev.title)}"></div>
       <div class="field"><label>날짜·시간</label><div class="row2"><input type="date" id="eDate" value="${esc(ev.date)}"><input type="time" id="eTime" value="${esc(ev.time)}"></div></div>
-      <div class="field"><label for="ePlace">장소</label><input type="text" id="ePlace" maxlength="80" placeholder="예) 중구청 3층 대회의실" value="${esc(ev.place)}"></div>
+      <div class="field"><label for="ePlace">장소</label><input type="text" id="ePlace" maxlength="80" placeholder="예) ${esc(CFG.PLACE_EXAMPLE || '3층 대회의실')}" value="${esc(ev.place)}"></div>
       <div class="field" style="margin-bottom:0"><label for="eMemo">메모</label><textarea id="eMemo" style="min-height:90px" placeholder="준비물, 참석 대상 등">${esc(ev.memo)}</textarea></div>
       ${ev.docId ? `<p class="sub" style="margin:10px 0 0">관련 문서: <a href="#/doc/${encodeURIComponent(ev.docId)}">${esc(ev.docId)}</a></p>` : ''}
     </div>
@@ -482,8 +487,8 @@ async function renderEvent(id) {
 function demoDay(n) { const t = new Date(Date.now() + n * 86400000); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`; }
 function demoEvents(s) {
   if (!s.events) s.events = [
-    { id: 'e1', date: demoDay(0), time: '14:00', title: '사회적고립예방분과 6차 회의', place: '중구청 3층 소회의실', memo: '', docId: '', by: '김사무' },
-    { id: 'e2', date: demoDay(3), time: '10:30', title: '실무협의체 정기회의', place: '중구종합사회복지관', memo: '', docId: '', by: '김사무' },
+    { id: 'e1', date: demoDay(0), time: '14:00', title: '사회적고립예방분과 6차 회의', place: '3층 소회의실', memo: '', docId: '', by: '김사무' },
+    { id: 'e2', date: demoDay(3), time: '10:30', title: '실무협의체 정기회의', place: '종합사회복지관', memo: '', docId: '', by: '김사무' },
   ];
   return s.events;
 }
@@ -509,7 +514,7 @@ function renderStamp() {
         <button class="btn primary" id="saveBtn" style="width:100%;margin-top:6px">이 도장으로 등록</button>
       </div>
     </div>
-    <p class="sub">도장 이미지는 사무국장 구글드라이브의 비공개 폴더에만 보관되고, 결재란과 결재완료 PDF에만 쓰여요. 이미 결재한 문서는 도장을 바꿔도 그때의 도장이 그대로 남아요.</p>
+    <p class="sub">도장 이미지는 ${esc((state.members && state.members[0] && state.members[0].title) || '관리자')} 구글드라이브의 비공개 폴더에만 보관되고, 결재란과 결재완료 PDF에만 쓰여요. 이미 결재한 문서는 도장을 바꿔도 그때의 도장이 그대로 남아요.</p>
   </main>`;
   bindHeader();
   document.getElementById('backBtn').onclick = goBack;
@@ -633,7 +638,7 @@ function demoStore() {
     { ...b, status: st1, at: t1, comment: c1 }, { ...c, status: st2, at: t2, comment: c2 }];
   const y = new Date().getFullYear();
   s = { docs: [
-    { id: `${y}-003`, title: '2027년 1월 정기회의 개최 계획', content: '1. 일시: 2027. 1. 15.(금) 14:00\n2. 장소: 중구청 3층 대회의실\n3. 안건: 2027년 사업계획 심의\n\n붙임 회의자료 1부. 끝.', drafterEmail: a.email, drafter: a.name, createdAt: demoNow(40), status: '진행중', step: 1, line: L('대기', '대기', '', ''), files: [{ name: '정기회의_계획(안).hwpx', url: '#', size: 245000 }], urgent: true, history: [{ at: demoNow(40), name: a.name, title: a.title, action: '기안', comment: '' }] },
+    { id: `${y}-003`, title: '2027년 1월 정기회의 개최 계획', content: '1. 일시: 2027. 1. 15.(금) 14:00\n2. 장소: 3층 대회의실\n3. 안건: 2027년 사업계획 심의\n\n붙임 회의자료 1부. 끝.', drafterEmail: a.email, drafter: a.name, createdAt: demoNow(40), status: '진행중', step: 1, line: L('대기', '대기', '', ''), files: [{ name: '정기회의_계획(안).hwpx', url: '#', size: 245000 }], urgent: true, history: [{ at: demoNow(40), name: a.name, title: a.title, action: '기안', comment: '' }] },
     { id: `${y}-002`, title: '사회적고립예방분과 5차 회의 결과보고', content: '분과 회의 결과를 아래와 같이 보고합니다.', drafterEmail: a.email, drafter: a.name, createdAt: demoNow(1500), status: '진행중', step: 2, line: L('승인', '대기', demoNow(900), ''), files: [], urgent: false, history: [{ at: demoNow(1500), name: a.name, title: a.title, action: '기안', comment: '' }, { at: demoNow(900), name: b.name, title: b.title, action: '승인', comment: '' }] },
     { id: `${y}-001`, title: '동협의체 성과보고회 계획', content: '성과보고회 개최 계획을 보고드립니다.', drafterEmail: a.email, drafter: a.name, createdAt: demoNow(5000), status: '승인완료', step: 3, doneAt: demoNow(3000), line: L('승인', '승인', demoNow(4000), demoNow(3000), '', '수고 많으셨습니다.'), files: [{ name: '성과보고회_계획서.hwpx', url: '#', size: 302000 }], urgent: false, pdfUrl: '#', history: [{ at: demoNow(5000), name: a.name, title: a.title, action: '기안', comment: '' }, { at: demoNow(4000), name: b.name, title: b.title, action: '승인', comment: '' }, { at: demoNow(3000), name: c.name, title: c.title, action: '승인', comment: '수고 많으셨습니다.' }] },
   ] };
