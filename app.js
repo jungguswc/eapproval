@@ -91,6 +91,7 @@ function loginErr(e) {
   const code = e && e.code || '';
   if (code.includes('unauthorized-domain')) return '이 주소가 Firebase 승인 도메인에 없어요. 안내서 4단계를 확인해 주세요.';
   if (code.includes('popup-closed')) return '로그인 창이 닫혔어요. 다시 눌러 주세요.';
+  if (code.includes('network-request-failed')) return '구글 로그인 서버에 연결하지 못했어요. 인터넷 연결을 확인하거나, 회사망에서 막혔다면 휴대폰 핫스팟으로 연결해 다시 시도해 주세요.';
   return '로그인 실패: ' + (e.message || code);
 }
 
