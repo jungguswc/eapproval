@@ -72,11 +72,21 @@ async function boot() {
     const who = localStorage.getItem('demo_user');
     if (who) return afterLogin(); else return renderLogin();
   }
-  const [{ initializeApp }, authMod, msgMod] = await Promise.all([
-    import(`https://www.gstatic.com/firebasejs/${FB_VER}/firebase-app.js`),
-    import(`https://www.gstatic.com/firebasejs/${FB_VER}/firebase-auth.js`),
-    import(`https://www.gstatic.com/firebasejs/${FB_VER}/firebase-messaging.js`),
-  ]);
+  let mods;
+  try {
+    mods = await Promise.race([
+      Promise.all([
+        import(`https://www.gstatic.com/firebasejs/${FB_VER}/firebase-app.js`),
+        import(`https://www.gstatic.com/firebasejs/${FB_VER}/firebase-auth.js`),
+        import(`https://www.gstatic.com/firebasejs/${FB_VER}/firebase-messaging.js`),
+      ]),
+      new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 15000)),
+    ]);
+  } catch (e) {
+    console.warn('firebase load', e);
+    return renderBootError();
+  }
+  const [{ initializeApp }, authMod, msgMod] = mods;
   const app = initializeApp(CFG.FIREBASE);
   const auth = authMod.getAuth(app);
   await authMod.setPersistence(auth, authMod.browserLocalPersistence);
@@ -85,6 +95,14 @@ async function boot() {
   state.fb = { app, auth, authMod, msgMod, messaging };
   try { await authMod.getRedirectResult(auth); } catch (e) { toast(loginErr(e)); }
   authMod.onAuthStateChanged(auth, u => { if (u) afterLogin(); else { state.me = null; renderLogin(); } });
+}
+
+// 구글 로그인 부품(www.gstatic.com)을 못 받아 오면 '불러오는 중'에서 멈추지 않고 안내를 띄웁니다.
+function renderBootError() {
+  $app.innerHTML = `<div class="login"><img src="icons/icon-192.png" alt=""><h1>앱을 열지 못했어요</h1>
+    <p>구글 로그인 서버(www.gstatic.com)에 연결하지 못했어요.<br>인터넷 연결을 확인해 주세요. 회사 PC에서만 이렇다면 회사망이 막고 있을 수 있어요. 휴대폰 핫스팟으로 연결하거나 휴대폰에서 열어 주세요.</p>
+    <button class="btn primary" id="retry">다시 시도</button></div>`;
+  document.getElementById('retry').onclick = () => location.reload();
 }
 
 function loginErr(e) {
